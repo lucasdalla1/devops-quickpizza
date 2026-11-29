@@ -61,14 +61,23 @@
           "unit": "none",
           "mappings": [
             {
-              "type": "value",
+              "type": "range",
               "options": {
-                "0": {
+                "from": -0.5,
+                "to": 0.5,
+                "result": {
                   "text": "DOWN",
                   "color": "red",
                   "index": 0
-                },
-                "1": {
+                }
+              }
+            },
+            {
+              "type": "range",
+              "options": {
+                "from": 0.5,
+                "to": 1.5,
+                "result": {
                   "text": "UP",
                   "color": "green",
                   "index": 1
@@ -577,14 +586,23 @@
         "defaults": {
           "mappings": [
             {
-              "type": "value",
+              "type": "range",
               "options": {
-                "0": {
+                "from": -0.5,
+                "to": 0.5,
+                "result": {
                   "text": "DOWN",
                   "color": "red",
                   "index": 0
-                },
-                "1": {
+                }
+              }
+            },
+            {
+              "type": "range",
+              "options": {
+                "from": 0.5,
+                "to": 1.5,
+                "result": {
                   "text": "UP",
                   "color": "green",
                   "index": 1
@@ -593,20 +611,8 @@
             }
           ],
           "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
+            "mode": "fixed",
+            "fixedColor": "green"
           }
         },
         "overrides": []

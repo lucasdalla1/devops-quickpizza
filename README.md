@@ -12,9 +12,90 @@ Projeto final da disciplina DevOps Tools (UVV), prof. Renato Sousa Botacim.
 Organização da equipe: [requisitos do projeto](docs/REQUISITOS.md), [frentes de trabalho](docs/FRENTES.md), [tarefas](docs/TAREFAS.md) e [como contribuir](docs/CONTRIBUINDO.md).
 
 ## Visão geral
+
+Pequeno ambiente de produção montado com containers Docker para executar e monitorar uma aplicação web. A aplicação é o [QuickPizza](https://github.com/grafana/quickpizza), que gera combinações de pizza e foi criado pela Grafana para demonstrar observabilidade e testes de carga.
+
+O ambiente:
+- executa a aplicação em um container construído pela equipe, com limite de 1 CPU e 2 GB;
+- coleta métricas de CPU, memória, rede e estado dos containers com cAdvisor e Prometheus;
+- apresenta os indicadores em um dashboard próprio no Grafana;
+- verifica a disponibilidade da aplicação com o Uptime Kuma e avisa no Discord quando ela cai e quando volta;
+- é testado com cenários de falha, recuperação e carga (Apache JMeter).
+
+Todos os serviços sobem com um único `docker compose up -d`.
+
 ## Arquitetura
+
+```
+┌──────────────┐  /metrics  ┌──────────────┐  PromQL  ┌───────────┐
+│  QuickPizza  │◄───────────│  Prometheus  │◄─────────│  Grafana  │
+│    :3333     │            │    :9090     │          │   :3000   │
+└──────▲───────┘            └──────┬───────┘          └───────────┘
+       │ GET /health               │ /metrics
+┌──────┴───────┐            ┌──────▼───────┐
+│ Uptime Kuma  │            │   cAdvisor   │ CPU, memória e rede
+│    :3001     │            │    :8080     │ de cada container
+└──────┬───────┘            └──────────────┘
+       │ webhook
+       ▼
+    Discord (alertas de queda e recuperação)
+
+Todos os serviços ficam na rede Docker "monitoring".
+```
+
+| Serviço | Imagem | Porta | Função | Dados persistentes |
+|---|---|---|---|---|
+| `quickpizza` | build de `./app` | 3333 | Aplicação web | não (banco em memória) |
+| `cadvisor` | `ghcr.io/google/cadvisor:v0.61.1` | 8080 | Métricas dos containers | não |
+| `prometheus` | `prom/prometheus:v3.7.3` | 9090 | Coleta e armazena as métricas | volume `prometheus_data` |
+| `grafana` | `grafana/grafana:13.3.2` | 3000 | Dashboards | volume `grafana_data` |
+| `uptime-kuma` | a definir pela Frente C | 3001 | Monitor HTTP e alertas | volume a definir |
+
+Os serviços se comunicam pelo nome dentro da rede `monitoring`. As portas são publicadas apenas em `127.0.0.1`, ou seja, ficam acessíveis só na própria máquina.
+
 ## Pré-requisitos
+
+- Docker Engine com Docker Compose v2 (testado com Docker Desktop 29 no Windows com WSL 2)
+- Git
+- Cerca de 3 GB de memória livre para os containers
+- Apache JMeter, apenas para o cenário de teste de carga
+
 ## Como executar
+
+```bash
+git clone https://github.com/lucasdalla1/devops-quickpizza.git
+cd devops-quickpizza
+cp .env.example .env # preencher os valores localmente
+docker compose up -d --build
+```
+
+O primeiro build da aplicação leva alguns minutos. Para acompanhar:
+
+```bash
+docker compose ps
+docker compose logs -f quickpizza
+```
+
+| Serviço | Endereço |
+|---|---|
+| Aplicação | http://localhost:3333 |
+| Health check | http://localhost:3333/health |
+| Grafana | http://localhost:3000 (usuário e senha do `.env`) |
+| Prometheus | http://localhost:9090/targets |
+| cAdvisor | http://localhost:8080 |
+
+Para parar o ambiente sem perder os dados:
+
+```bash
+docker compose down
+```
+
+Para parar e apagar também os volumes (histórico do Prometheus e configurações do Grafana):
+
+```bash
+docker compose down -v
+```
+
 ## Componentes
 ### Aplicação (QuickPizza)
 ### Prometheus e cAdvisor
@@ -66,4 +147,30 @@ O filtro `{name=~"(.*-)?quickpizza(-[0-9]+)?"}` seleciona o container da aplica�
 ### 2. Recuperação
 ### 3. Teste de carga (JMeter)
 ## Evidências
+
+### Métricas e dashboards
+
+Alvos do Prometheus coletando cAdvisor, aplicação e o próprio Prometheus:
+
+![Alvos do Prometheus](docs/evidencias/frente-b/prometheus-targets.png)
+
+Consulta de CPU do container da aplicação no Prometheus, com dois períodos de carga:
+
+![Consulta de CPU no Prometheus](docs/evidencias/frente-b/prometheus-consulta-cpu.png)
+
+Fonte de dados Prometheus criada por provisionamento no Grafana:
+
+![Fonte de dados no Grafana](docs/evidencias/frente-b/grafana-datasource.png)
+
+Dashboard da equipe durante uma carga de teste (cerca de 2,3 mil requisições por segundo e 66% do limite de CPU):
+
+![Dashboard no Grafana](docs/evidencias/frente-b/grafana-dashboard.png)
 ## Segurança
+
+- **Segredos fora do Git:** o webhook do Discord e as senhas ficam apenas no arquivo `.env` local, que está no `.gitignore`. O repositório traz somente o `.env.example`, com os nomes das variáveis e sem valores.
+- **Imagem da aplicação:** construída em múltiplos estágios; a imagem final contém só o binário, sem compiladores nem gerenciadores de pacote, e roda com usuário não-root (`USER 65532`). O `.dockerignore` impede que `.env` e arquivos desnecessários entrem no build.
+- **Portas locais:** todos os serviços publicam as portas apenas em `127.0.0.1`.
+- **Grafana:** usuário administrador definido pelo `.env` e cadastro público de usuários desativado.
+- **Versões fixas:** as imagens usam tags de versão específicas, sem `latest`.
+- **Branches protegidas:** `main` e `develop` só recebem alterações por Pull Request com aprovação de outro integrante.
+- **cAdvisor:** é o único serviço com `privileged`, necessário para ler as estatísticas do kernel; os diretórios do host são montados somente para leitura.
