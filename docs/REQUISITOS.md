@@ -75,7 +75,7 @@ Não basta mostrar os serviços funcionando: é preciso comprovar que o monitora
 
 Evidências obrigatórias: configuração do plano de teste, resultado da execução, gráficos do Grafana durante a carga e análise dos resultados.
 
-> O enunciado diz "150 (threads) e o 10 número de requisições". A equipe interpretou como 150 threads com 10 repetições cada (1.500 requisições). Confirmar com o professor.
+> O enunciado diz "150 (threads) e o 10 número de requisições": 150 threads com 10 repetições cada, totalizando 1.500 requisições.
 
 ## Entregáveis
 

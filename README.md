@@ -98,6 +98,42 @@ docker compose down -v
 
 ## Componentes
 ### Aplicação (QuickPizza)
+
+O código do QuickPizza está em [`app/`](app/), importado da versão [v0.15.32](https://github.com/grafana/quickpizza/tree/v0.15.32) com a licença Apache 2.0. A origem e as alterações estão registradas em [`app/UPSTREAM.md`](app/UPSTREAM.md). A aplicação é um único binário em Go que serve a API e o frontend (Svelte) na porta **3333** e usa um banco SQLite em memória, por isso não há container de banco de dados.
+
+**Rota `/health`:** o QuickPizza já tinha `/healthz` e `/ready`. Foi adicionada a rota `/health` em `app/pkg/http/http.go`, reaproveitando a mesma função do `/healthz`, que responde HTTP 200 enquanto a aplicação está no ar. É essa rota que o Uptime Kuma verifica.
+
+**Dockerfile** ([`app/Dockerfile`](app/Dockerfile)), em três estágios (*multi-stage build*):
+
+| Estágio | Imagem base | O que faz |
+|---|---|---|
+| `frontend` | `node:26-alpine` | Instala as dependências com `npm ci` e gera o build do frontend |
+| `backend` | `golang:1.27-alpine` | Baixa os módulos Go e compila o binário estático (`CGO_ENABLED=0`), já com o frontend embutido |
+| final | `gcr.io/distroless/static-debian13` | Recebe apenas o binário |
+
+- A imagem final não tem shell, gerenciador de pacotes nem compiladores, o que a deixa pequena e reduz a superfície de ataque.
+- Roda com o usuário não-root `65532`, o usuário padrão sem privilégios das imagens distroless.
+- Os arquivos de dependências (`package.json`, `go.mod`) são copiados antes do código, para que o cache do Docker reaproveite a instalação quando só o código muda.
+- As imagens base são fixadas por *digest* (`@sha256:...`), garantindo que o build use sempre exatamente a mesma imagem.
+- `-trimpath` remove do binário os caminhos da máquina onde ele foi compilado.
+- O [`.dockerignore`](app/.dockerignore) impede que `.git`, `node_modules`, builds antigos e arquivos `.env` entrem no contexto do build.
+
+**Serviço no Compose:**
+
+| Configuração | Valor | Motivo |
+|---|---|---|
+| `build` | `./app` | Imagem construída a partir do Dockerfile da equipe |
+| `ports` | `127.0.0.1:3333:3333` | Acesso pelo navegador apenas na própria máquina |
+| `deploy.resources.limits` | `cpus: "1.0"`, `memory: 2g` | Limite de 1 CPU e 2 GB exigido no enunciado |
+| `restart` | `unless-stopped` | Reinicia se a aplicação falhar, mas respeita um `docker compose stop`, necessário para o cenário de indisponibilidade |
+| `networks` | `monitoring` | Os demais serviços acessam a aplicação por `quickpizza:3333` |
+
+Para conferir os limites com o ambiente em execução:
+
+```bash
+docker stats --no-stream
+docker inspect devops-quickpizza-quickpizza-1 --format 'CPU={{.HostConfig.NanoCpus}} RAM={{.HostConfig.Memory}}'
+```
 ### Prometheus e cAdvisor
 
 O **cAdvisor** lê do Docker o consumo de cada container e expõe esses dados em `/metrics`. O **Prometheus** busca as métricas periodicamente (modelo *pull*) e guarda o histórico no volume `prometheus_data`.
