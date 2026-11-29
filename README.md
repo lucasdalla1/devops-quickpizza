@@ -184,6 +184,40 @@ O filtro `{name=~"(.*-)?quickpizza(-[0-9]+)?"}` seleciona o container da aplica�
 ### 3. Teste de carga (JMeter)
 ## Evidências
 
+### Aplicação em container
+
+Serviços em execução com `docker compose ps`:
+
+```
+SERVICE      IMAGE                             STATUS                    PORTS
+cadvisor     ghcr.io/google/cadvisor:v0.61.1   Up 15 minutes (healthy)   127.0.0.1:8080->8080/tcp
+grafana      grafana/grafana:13.3.2            Up 15 minutes             127.0.0.1:3000->3000/tcp
+prometheus   prom/prometheus:v3.7.3            Up 15 minutes             127.0.0.1:9090->9090/tcp
+quickpizza   devops-quickpizza-quickpizza      Up Less than a second     127.0.0.1:3333->3333/tcp
+```
+
+Resposta da rota `/health`:
+
+```
+HTTP/1.1 200 OK
+Vary: Origin
+Date: Sun, 29 Nov 2026 19:52:57 GMT
+Content-Length: 0
+```
+
+Limites, política de reinicialização e usuário do container da aplicação:
+
+```
+$ docker stats --no-stream devops-quickpizza-quickpizza-1
+NAME                             CPU %     MEM USAGE / LIMIT   MEM %
+devops-quickpizza-quickpizza-1   0.00%     11.08MiB / 2GiB     0.54%
+
+$ docker inspect devops-quickpizza-quickpizza-1 --format 'CPU={{.HostConfig.NanoCpus}} RAM={{.HostConfig.Memory}} restart={{.HostConfig.RestartPolicy.Name}} user={{.Config.User}}'
+CPU=1000000000 RAM=2147483648 restart=unless-stopped user=65532:65532
+```
+
+`NanoCpus=1000000000` corresponde a 1 CPU e `Memory=2147483648` a 2 GB. A imagem final da aplicação tem **69,3 MB**, graças ao *multi-stage build* com base distroless.
+
 ### Métricas e dashboards
 
 Alvos do Prometheus coletando cAdvisor, aplicação e o próprio Prometheus:
