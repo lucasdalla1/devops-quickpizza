@@ -147,6 +147,24 @@ O filtro `{name=~"(.*-)?quickpizza(-[0-9]+)?"}` seleciona o container da aplica�
 ### 2. Recuperação
 ### 3. Teste de carga (JMeter)
 ## Evidências
+
+### Métricas e dashboards
+
+Alvos do Prometheus coletando cAdvisor, aplicação e o próprio Prometheus:
+
+![Alvos do Prometheus](docs/evidencias/frente-b/prometheus-targets.png)
+
+Consulta de CPU do container da aplicação no Prometheus, com dois períodos de carga:
+
+![Consulta de CPU no Prometheus](docs/evidencias/frente-b/prometheus-consulta-cpu.png)
+
+Fonte de dados Prometheus criada por provisionamento no Grafana:
+
+![Fonte de dados no Grafana](docs/evidencias/frente-b/grafana-datasource.png)
+
+Dashboard da equipe durante uma carga de teste (cerca de 2,3 mil requisições por segundo e 66% do limite de CPU):
+
+![Dashboard no Grafana](docs/evidencias/frente-b/grafana-dashboard.png)
 ## Segurança
 
 - **Segredos fora do Git:** o webhook do Discord e as senhas ficam apenas no arquivo `.env` local, que está no `.gitignore`. O repositório traz somente o `.env.example`, com os nomes das variáveis e sem valores.
