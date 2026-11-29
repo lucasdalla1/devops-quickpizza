@@ -8,7 +8,7 @@ Pré-requisitos: Git, Docker e Docker Compose.
 git clone https://github.com/lucasdalla1/devops-quickpizza.git
 cd devops-quickpizza
 git switch develop
-cp .env.example .env   # preencher os valores localmente
+cp .env.example .env # preencher os valores localmente
 ```
 
 > Se a porta 22 (SSH) estiver bloqueada na sua rede, use a URL HTTPS acima e rode `gh auth setup-git` uma vez para autenticar pelo GitHub CLI.
