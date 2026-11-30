@@ -49,7 +49,7 @@ Todos os serviços ficam na rede Docker "monitoring".
 | `cadvisor` | `ghcr.io/google/cadvisor:v0.61.1` | 8080 | Métricas dos containers | não |
 | `prometheus` | `prom/prometheus:v3.7.3` | 9090 | Coleta e armazena as métricas | volume `prometheus_data` |
 | `grafana` | `grafana/grafana:13.3.2` | 3000 | Dashboards | volume `grafana_data` |
-| `uptime-kuma` | a definir pela Frente C | 3001 | Monitor HTTP e alertas | volume a definir |
+| `uptime-kuma` | `louislam/uptime-kuma:2.5.12` | 3001 | Monitor HTTP e alertas no Discord | volume `uptime_kuma_data` |
 
 Os serviços se comunicam pelo nome dentro da rede `monitoring`. As portas são publicadas apenas em `127.0.0.1`, ou seja, ficam acessíveis só na própria máquina.
 

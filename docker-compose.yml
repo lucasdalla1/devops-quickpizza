@@ -85,6 +85,18 @@ services:
       - prometheus
     restart: unless-stopped
 
+  # verifica se a aplicação está no ar (GET /health) e avisa no Discord quando cai e quando volta;
+  # monitor e notificação são configurados pela interface e ficam salvos no volume
+  uptime-kuma:
+    image: louislam/uptime-kuma:2.5.12
+    volumes:
+      - uptime_kuma_data:/app/data
+    ports:
+      - "127.0.0.1:3001:3001"
+    networks:
+      - monitoring
+    restart: unless-stopped
+
 networks:
   monitoring:
     name: monitoring
@@ -92,3 +104,4 @@ networks:
 volumes:
   prometheus_data:
   grafana_data:
+  uptime_kuma_data:
