@@ -25,6 +25,9 @@ services:
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
+      # no Docker Desktop do Mac, /var/run/docker.sock é um atalho para um caminho do macOS;
+      # montar o socket direto faz o cAdvisor falar com o Docker e mostrar o nome dos containers
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
