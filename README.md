@@ -65,6 +65,7 @@ Os serviços se comunicam pelo nome dentro da rede `monitoring`. As portas são 
 ```bash
 git clone https://github.com/lucasdalla1/devops-quickpizza.git
 cd devops-quickpizza
+git switch develop # enquanto a versão final não estiver na main
 cp .env.example .env # preencher os valores localmente
 docker compose up -d --build
 ```
@@ -83,6 +84,7 @@ docker compose logs -f quickpizza
 | Grafana | http://localhost:3000 (usuário e senha do `.env`) |
 | Prometheus | http://localhost:9090/targets |
 | cAdvisor | http://localhost:8080 |
+| Uptime Kuma | http://localhost:3001 (conta criada no primeiro acesso) |
 
 Para parar o ambiente sem perder os dados:
 
@@ -90,7 +92,7 @@ Para parar o ambiente sem perder os dados:
 docker compose down
 ```
 
-Para parar e apagar também os volumes (histórico do Prometheus e configurações do Grafana):
+Para parar e apagar também os volumes (histórico do Prometheus, configurações do Grafana e **toda a configuração do Uptime Kuma**, que precisará ser refeita):
 
 ```bash
 docker compose down -v
@@ -154,8 +156,6 @@ Os alvos são acessados pelo nome do serviço, pois todos estão na rede Docker 
 - `mount --bind /proc /rootfs/proc` antes de iniciar, porque o `/` montado a partir do WSL é o da distribuição Linux, e não o da VM; sem isso as métricas de rede por container não aparecem;
 - `--disable_metrics=disk`, pois a coleta de disco é incompatível com o Docker 29 e não faz parte dos requisitos.
 
-### Grafana
-
 **cAdvisor no Docker Desktop do macOS:** no Mac, os painéis de CPU, memória e rede ficavam vazios. O log do cAdvisor mostrava `Registration of the docker container factory failed ... dial unix /var/run/docker.sock: connect: no such file or directory`. O motivo: dentro da VM do Docker Desktop, `/var/run/docker.sock` é um atalho para `/Users/<usuário>/.docker/run/docker.sock`, um caminho do macOS que não existe dentro do container. Com o bind de `/var/run` o cAdvisor recebia só o atalho quebrado e, sem falar com o Docker, não sabia o nome de cada container, então o filtro `name=~"...quickpizza..."` não encontrava nada. Por isso foi adicionada a linha:
 
 ```yaml
@@ -163,6 +163,8 @@ Os alvos são acessados pelo nome do serviço, pois todos estão na rede Docker 
 ```
 
 Montar o socket diretamente faz o Docker Desktop entregar o socket verdadeiro ao container, em qualquer sistema. Depois disso, o log passa a mostrar `Registration of the docker container factory successfully` e o Prometheus volta a receber as séries de `devops-quickpizza-quickpizza-1`. A linha não altera o funcionamento no Windows, onde o Docker Desktop trata o mesmo caminho da mesma forma.
+
+### Grafana
 
 O Grafana é configurado automaticamente quando sobe (*provisioning*), sem nenhum passo manual:
 - [`grafana/provisioning/datasources/prometheus.yml`](grafana/provisioning/datasources/prometheus.yml): cria a fonte de dados Prometheus (`http://prometheus:9090`);
@@ -186,6 +188,34 @@ O dashboard **QuickPizza: infraestrutura e aplicação** tem três seções:
 O filtro `{name=~"(.*-)?quickpizza(-[0-9]+)?"}` seleciona o container da aplicação tanto com o nome criado pelo Compose (`devops-quickpizza-quickpizza-1`) quanto com o nome simples (`quickpizza`), sem incluir os demais serviços.
 
 ### Uptime Kuma e Discord
+
+O **Uptime Kuma** faz uma requisição HTTP para a aplicação de tempos em tempos e registra se ela respondeu. Quando o estado muda (no ar → fora do ar, ou o contrário), ele manda uma mensagem para o **Discord** por um *webhook*: uma URL secreta que permite publicar mensagens em um canal.
+
+O Kuma não lê variáveis de ambiente para monitores e notificações. Tudo é configurado pela interface e fica salvo no banco SQLite dentro do volume `uptime_kuma_data`. Por isso o webhook não aparece no `.env` nem em nenhum arquivo do repositório. Num ambiente novo, a configuração abaixo precisa ser feita uma vez (cerca de 2 minutos). Depois ela sobrevive a `docker compose down`, `restart` e `up`; só se perde com `docker compose down -v`.
+
+**Configuração em um ambiente novo**
+
+1. Abrir http://localhost:3001, escolher **SQLite** como banco e criar o usuário administrador.
+2. **Settings → Notifications → Setup Notification**: tipo **Discord**, colar o webhook em *Discord Webhook URL*, marcar **Default enabled**, clicar em **Test** (deve chegar uma mensagem no canal) e salvar.
+3. **Add New Monitor** com os valores da tabela abaixo. A notificação do Discord já vem marcada. Ao salvar, o Kuma pede confirmação porque o intervalo de retry é menor que 20 s; com um único monitor isso não pesa no desempenho.
+
+> Não tirar print da tela de notificação: ela mostra o webhook.
+
+| Campo | Valor | Por quê |
+|---|---|---|
+| Tipo | HTTP(s) | Verifica a resposta HTTP da aplicação |
+| URL | `http://quickpizza:3333/health` | O Kuma está na rede `monitoring` e acessa a aplicação pelo nome do serviço, não por `localhost` |
+| Heartbeat Interval | 20 s | Uma verificação a cada 20 s detecta a queda rápido o bastante para a demonstração |
+| Retries | 1 | Uma falha isolada deixa o monitor em *Pending*; só a segunda falha seguida marca *Down*, o que evita alarme falso |
+| Heartbeat Retry Interval | 10 s | Depois de uma falha, a nova tentativa acontece mais cedo que o intervalo normal |
+| Request Timeout | 10 s | Se o `/health` demorar mais de 10 s, conta como falha |
+| Accepted Status Codes | 200-299 | O `/health` responde 200 quando a aplicação está no ar |
+
+**Quanto tempo até o alerta:** no pior caso, a aplicação cai logo depois de uma verificação. A próxima acontece em até 20 s e falha (o monitor fica *Pending*). A nova tentativa vem 10 s depois, falha de novo, o monitor vai para *Down* e a mensagem é enviada ao Discord. Total: cerca de **30 s**. Com o container parado, a requisição falha na hora (o nome `quickpizza` deixa de existir na rede), então o timeout de 10 s quase não entra na conta. A recuperação aparece na primeira verificação bem-sucedida, em até 20 s.
+
+![Monitor do QuickPizza no Uptime Kuma](docs/evidencias/frente-c/kuma-monitor.jpg)
+
+![Configuração do monitor](docs/evidencias/frente-c/kuma-monitor-config.jpg)
 ## Cenários de teste
 ### 1. Indisponibilidade
 ### 2. Recuperação
@@ -245,7 +275,7 @@ Dashboard da equipe durante uma carga de teste (cerca de 2,3 mil requisições p
 ![Dashboard no Grafana](docs/evidencias/frente-b/grafana-dashboard.png)
 ## Segurança
 
-- **Segredos fora do Git:** o webhook do Discord e as senhas ficam apenas no arquivo `.env` local, que está no `.gitignore`. O repositório traz somente o `.env.example`, com os nomes das variáveis e sem valores.
+- **Segredos fora do Git:** as senhas ficam apenas no arquivo `.env` local, que está no `.gitignore`. O repositório traz somente o `.env.example`, com os nomes das variáveis e sem valores. O webhook do Discord é colado na interface do Uptime Kuma e fica salvo só no volume `uptime_kuma_data`; ele não aparece em nenhum arquivo, documentação ou print.
 - **Imagem da aplicação:** construída em múltiplos estágios; a imagem final contém só o binário, sem compiladores nem gerenciadores de pacote, e roda com usuário não-root (`USER 65532`). O `.dockerignore` impede que `.env` e arquivos desnecessários entrem no build.
 - **Portas locais:** todos os serviços publicam as portas apenas em `127.0.0.1`.
 - **Grafana:** usuário administrador definido pelo `.env` e cadastro público de usuários desativado.
