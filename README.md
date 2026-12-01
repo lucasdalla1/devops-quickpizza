@@ -162,7 +162,7 @@ Os alvos são acessados pelo nome do serviço, pois todos estão na rede Docker 
       - /var/run/docker.sock:/var/run/docker.sock:ro
 ```
 
-Montar o socket diretamente faz o Docker Desktop entregar o socket verdadeiro ao container, em qualquer sistema. Depois disso, o log passa a mostrar `Registration of the docker container factory successfully` e o Prometheus volta a receber as séries de `devops-quickpizza-quickpizza-1`. A linha não altera o funcionamento no Windows, onde o Docker Desktop trata o mesmo caminho da mesma forma.
+Montar o socket diretamente faz o Docker Desktop entregar o socket verdadeiro ao container, em qualquer sistema. Depois disso, o log passa a mostrar `Registration of the docker container factory successfully` e o Prometheus volta a receber as séries de `devops-quickpizza-quickpizza-1`. No Windows, o esperado é que a linha não mude nada, porque lá o socket já é um arquivo de verdade dentro da VM. Isso ainda precisa ser confirmado rodando `docker compose up` numa máquina Windows.
 
 ### Grafana
 
@@ -296,6 +296,8 @@ O plano está em [`jmeter/quickpizza-carga.jmx`](jmeter/quickpizza-carga.jmx). E
 
 Endereço, quantidade de usuários, repetições e ramp-up podem ser trocados na linha de comando com `-Jhost`, `-Jport`, `-Jthreads`, `-Jloops` e `-Jrampup`.
 
+Rode os comandos do JMeter **na raiz do repositório** (a pasta `devops-quickpizza`). Os caminhos são relativos, e de outra pasta o JMeter não encontra o plano.
+
 ```bash
 jmeter -n -t jmeter/quickpizza-carga.jmx -l jmeter/results/carga.jtl -e -o jmeter/report
 ```
@@ -341,11 +343,12 @@ Execução em 30/11/2026, às 23:20, no Mac M4 (Docker Desktop com 10 CPUs), com
 #### Análise
 
 - **Tempo de resposta:** com 150 usuários simultâneos o tempo médio ficou cerca de **8 vezes maior** (de 55 ms para 430 ms), e o p95 passou de 99 ms para 781 ms. A aplicação continuou respondendo, mas cada pedido esperou na fila.
-- **CPU, o gargalo:** o container tem limite de 1 CPU. Durante os 6 s de carga, o cAdvisor registrou cerca de 55 períodos de 100 ms em que o Docker segurou a aplicação por ter atingido esse limite (`container_cpu_cfs_throttled_periods_total`). Isso dá uns 5,5 s, praticamente o teste inteiro. Ou seja, a aplicação usou toda a CPU que tinha, e por isso o tempo de resposta subiu. O painel "Uso de CPU" mostra um pico de uns 23%, e não 100%, porque o Prometheus coleta a cada 5 s e o gráfico calcula a média numa janela maior que o próprio teste. Um pico de 6 s fica achatado.
+- **CPU, o gargalo:** o container tem limite de 1 CPU. O contador de CPU da aplicação (`container_cpu_usage_seconds_total`) subiu de 4,9 s para 10,4 s durante a carga, ou seja, cerca de **5,6 s de CPU consumidos em uns 6 s de teste**, praticamente 1 CPU inteira o tempo todo. No mesmo intervalo, o Docker limitou a aplicação em cerca de 3 de cada 4 períodos de 100 ms (`container_cpu_cfs_throttled_periods_total` dividido por `container_cpu_cfs_periods_total`). Isso quer dizer que ela queria mais CPU do que o limite permitia. Por isso os pedidos esperaram na fila e o tempo de resposta subiu.
+- **Por que o painel de CPU marca só uns 23%:** o painel calcula `rate(...[30s])`, a média dos últimos 30 s. Os 5,6 s de CPU divididos por 30 s dão cerca de 19% a 23%, dependendo de onde a janela cai. O teste durou menos que a janela, então o pico fica achatado no gráfico. Num teste mais longo (veja o comando com 100 repetições abaixo), o painel chega perto de 100%.
 - **Memória:** subiu de 22 MiB para um pico de 77 MiB e se estabilizou em 58 MiB. Fica abaixo de 4% do limite de 2 GB, então memória não foi problema.
 - **Requisições dentro da aplicação:** o painel "Requisições por segundo" mostra uns 550 req/s, mais que os 262 req/s do JMeter. Isso acontece porque cada pedido de pizza gera cerca de 10 chamadas HTTP internas: autenticação do token, 4 tipos de ingrediente, massas, nomes, adjetivos, ferramentas e recomendações (esta responde `201`, a segunda cor do gráfico). Os 1.500 pedidos viraram cerca de 15.000 requisições dentro da aplicação. O p95 medido pela própria aplicação chegou a uns 450 ms.
 - **Erros HTTP:** nenhum. As 1.500 respostas vieram com `200`, e o painel de erros 5xx ficou em 0%.
-- **Indisponibilidade:** nenhuma. O Uptime Kuma fez 10 verificações durante o intervalo do teste, todas *Up*, com tempo máximo de 9 ms. O painel de estado do container ficou verde o tempo todo.
+- **Indisponibilidade:** nenhuma. A prova principal é o próprio JMeter: as 1.500 requisições receberam resposta, nenhuma por timeout ou conexão recusada. O painel de estado do container ficou verde o tempo todo. O Uptime Kuma continuou *Up*, mas não serve de prova aqui: ele verifica a cada 20 s, e as verificações caíram às 23:20:01 e às 23:20:21, antes e depois dos 6 s de carga.
 - **Limitação do teste:** o JMeter rodou na mesma máquina que o Docker e disputou CPU com ele. Num ambiente real, o gerador de carga ficaria em outra máquina. Como o Mac tem 10 CPUs e a aplicação está limitada a 1, o efeito é pequeno, mas existe.
 
 **Conclusão:** com 150 usuários simultâneos, o QuickPizza ficou no ar e não retornou erros, mas o tempo de resposta cresceu cerca de 8 vezes porque a aplicação bateu no limite de 1 CPU. Para atender essa carga com tempos menores, o primeiro ajuste seria aumentar o limite de CPU do container ou subir mais de uma réplica da aplicação.
