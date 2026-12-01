@@ -55,7 +55,7 @@ Os serviços se comunicam pelo nome dentro da rede `monitoring`. As portas são 
 
 ## Pré-requisitos
 
-- Docker Engine com Docker Compose v2 (testado com Docker Desktop 29 no Windows com WSL 2)
+- Docker Engine com Docker Compose v2 (testado com Docker Desktop 29 no Windows com WSL 2 e com Docker Desktop 28 no macOS com Apple Silicon)
 - Git
 - Cerca de 3 GB de memória livre para os containers
 - Apache JMeter, apenas para o cenário de teste de carga
@@ -156,6 +156,14 @@ Os alvos são acessados pelo nome do serviço, pois todos estão na rede Docker 
 
 ### Grafana
 
+**cAdvisor no Docker Desktop do macOS:** no Mac, os painéis de CPU, memória e rede ficavam vazios. O log do cAdvisor mostrava `Registration of the docker container factory failed ... dial unix /var/run/docker.sock: connect: no such file or directory`. O motivo: dentro da VM do Docker Desktop, `/var/run/docker.sock` é um atalho para `/Users/<usuário>/.docker/run/docker.sock`, um caminho do macOS que não existe dentro do container. Com o bind de `/var/run` o cAdvisor recebia só o atalho quebrado e, sem falar com o Docker, não sabia o nome de cada container, então o filtro `name=~"...quickpizza..."` não encontrava nada. Por isso foi adicionada a linha:
+
+```yaml
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+```
+
+Montar o socket diretamente faz o Docker Desktop entregar o socket verdadeiro ao container, em qualquer sistema. Depois disso, o log passa a mostrar `Registration of the docker container factory successfully` e o Prometheus volta a receber as séries de `devops-quickpizza-quickpizza-1`. A linha não altera o funcionamento no Windows, onde o Docker Desktop trata o mesmo caminho da mesma forma.
+
 O Grafana é configurado automaticamente quando sobe (*provisioning*), sem nenhum passo manual:
 - [`grafana/provisioning/datasources/prometheus.yml`](grafana/provisioning/datasources/prometheus.yml): cria a fonte de dados Prometheus (`http://prometheus:9090`);
 - [`grafana/provisioning/dashboards/dashboards.yml`](grafana/provisioning/dashboards/dashboards.yml): carrega os dashboards da pasta `grafana/dashboards`;
@@ -243,4 +251,4 @@ Dashboard da equipe durante uma carga de teste (cerca de 2,3 mil requisições p
 - **Grafana:** usuário administrador definido pelo `.env` e cadastro público de usuários desativado.
 - **Versões fixas:** as imagens usam tags de versão específicas, sem `latest`.
 - **Branches protegidas:** `main` e `develop` só recebem alterações por Pull Request com aprovação de outro integrante.
-- **cAdvisor:** é o único serviço com `privileged`, necessário para ler as estatísticas do kernel; os diretórios do host são montados somente para leitura.
+- **cAdvisor:** é o único serviço com `privileged`, necessário para ler as estatísticas do kernel; os diretórios do host são montados somente para leitura. O socket do Docker também é montado como `:ro`, mas isso só impede apagar ou trocar o arquivo; quem acessa o socket consegue usar a API do Docker. Por isso o cAdvisor usa imagem oficial com versão fixa e fica com a porta publicada só em `127.0.0.1`.
