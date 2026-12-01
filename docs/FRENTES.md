@@ -124,4 +124,5 @@ Valores combinados que as três frentes usam. Se algum mudar, avise a equipe e a
 | Porta da aplicação | `3333` | Todas |
 | Rota de saúde | `/health` | C |
 | Rede Docker | `monitoring` | Todas |
-| Variáveis do `.env` | `DISCORD_WEBHOOK_URL`, `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | B, C |
+| Variáveis do `.env` | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | B |
+| Webhook do Discord | colado na interface do Uptime Kuma, salvo no volume `uptime_kuma_data` (o Kuma não lê o `.env`) | C |

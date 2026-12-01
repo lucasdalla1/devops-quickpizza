@@ -17,11 +17,11 @@ Explicação de cada frente: [FRENTES.md](FRENTES.md). Fluxo de trabalho e crono
 - [ ] Saber explicar cada query PromQL
 
 ## Frente C: Disponibilidade, alertas e testes (1,00): responsável: Wolfgang
-- [ ] Uptime Kuma no compose + volume
-- [ ] Monitor HTTP (intervalo e timeout definidos)
-- [ ] Notificação no Discord (queda e recuperação), sem expor o webhook
-- [ ] Cenários 1 e 2 executados, com prints
-- [ ] Plano JMeter: 150 threads × 10, execução e análise
+- [x] Uptime Kuma no compose + volume
+- [x] Monitor HTTP (intervalo e timeout definidos)
+- [x] Notificação no Discord (queda e recuperação), sem expor o webhook
+- [x] Cenários 1 e 2 executados, com prints
+- [x] Plano JMeter: 150 threads × 10, execução e análise
 
 ## Integração entre as frentes: responsável: Lucas
 - [ ] Unir no docker-compose.yml os serviços das três frentes (rede, volumes, depends_on)
