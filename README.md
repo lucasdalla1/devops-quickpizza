@@ -363,15 +363,20 @@ Para a apresentação, um teste mais longo deixa os gráficos do Grafana mais vi
 
 ### Aplicação em container
 
-Serviços em execução com `docker compose ps`:
+Os cinco serviços em execução com `docker compose ps`, depois de `docker compose up -d`:
 
 ```
-SERVICE      IMAGE                             STATUS                    PORTS
-cadvisor     ghcr.io/google/cadvisor:v0.61.1   Up 15 minutes (healthy)   127.0.0.1:8080->8080/tcp
-grafana      grafana/grafana:13.3.2            Up 15 minutes             127.0.0.1:3000->3000/tcp
-prometheus   prom/prometheus:v3.7.3            Up 15 minutes             127.0.0.1:9090->9090/tcp
-quickpizza   devops-quickpizza-quickpizza      Up Less than a second     127.0.0.1:3333->3333/tcp
+SERVICE       IMAGE                             STATUS                    PORTS
+cadvisor      ghcr.io/google/cadvisor:v0.61.1   Up 23 seconds (healthy)   127.0.0.1:8080->8080/tcp
+grafana       grafana/grafana:13.3.2            Up 21 seconds             127.0.0.1:3000->3000/tcp
+prometheus    prom/prometheus:v3.7.3            Up 22 seconds             127.0.0.1:9090->9090/tcp
+quickpizza    devops-quickpizza-quickpizza      Up 23 seconds             127.0.0.1:3333->3333/tcp
+uptime-kuma   louislam/uptime-kuma:2.5.12       Up 23 seconds (healthy)   127.0.0.1:3001->3001/tcp
 ```
+
+QuickPizza aberto no navegador em http://localhost:3333, depois de clicar em **Pizza, Please!**. A recomendação é gerada pela API da aplicação:
+
+![QuickPizza no navegador](docs/evidencias/frente-a/quickpizza-navegador.jpg)
 
 Resposta da rota `/health`:
 
