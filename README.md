@@ -294,6 +294,10 @@ O plano está em [`jmeter/quickpizza-carga.jmx`](jmeter/quickpizza-carga.jmx). E
 | HTTP Request | `POST http://localhost:3333/api/pizza`, corpo `{}` | É a rota que faz o trabalho de verdade: monta uma pizza aleatória consultando ingredientes, massas e recomendações |
 | Response Assertion | código de resposta `200` | Qualquer outra resposta conta como erro no relatório |
 
+Plano aberto na interface do JMeter. Os campos mostram `${__P(threads,150)}`, `${__P(rampup,1)}` e `${__P(loops,10)}`: cada um usa o valor passado na linha de comando ou, se nada for passado, o padrão depois da vírgula (150 usuários, 1 s, 10 repetições).
+
+![Plano de teste no JMeter](docs/evidencias/frente-c/cenario3-jmeter-plano.jpg)
+
 Endereço, quantidade de usuários, repetições e ramp-up podem ser trocados na linha de comando com `-Jhost`, `-Jport`, `-Jthreads`, `-Jloops` e `-Jrampup`.
 
 Rode os comandos do JMeter **na raiz do repositório** (a pasta `devops-quickpizza`). Os caminhos são relativos, e de outra pasta o JMeter não encontra o plano.
