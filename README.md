@@ -197,7 +197,8 @@ O Kuma não lê variáveis de ambiente para monitores e notificações. Tudo é 
 
 1. Abrir http://localhost:3001, escolher **SQLite** como banco e criar o usuário administrador.
 2. **Settings → Notifications → Setup Notification**: tipo **Discord**, colar o webhook em *Discord Webhook URL*, marcar **Default enabled**, clicar em **Test** (deve chegar uma mensagem no canal) e salvar.
-3. **Add New Monitor** com os valores da tabela abaixo. A notificação do Discord já vem marcada. Ao salvar, o Kuma pede confirmação porque o intervalo de retry é menor que 20 s; com um único monitor isso não pesa no desempenho.
+3. Opcional: repetir o passo 2 com o webhook de um canal da própria equipe, para ver os alertas chegando (veja "Recebimento no Discord" nos cenários).
+4. **Add New Monitor** com os valores da tabela abaixo. A notificação do Discord já vem marcada. Ao salvar, o Kuma pede confirmação porque o intervalo de retry é menor que 20 s; com um único monitor isso não pesa no desempenho.
 
 > Não tirar print da tela de notificação: ela mostra o webhook.
 
@@ -211,11 +212,12 @@ O Kuma não lê variáveis de ambiente para monitores e notificações. Tudo é 
 | Request Timeout | 10 s | Se o `/health` demorar mais de 10 s, conta como falha |
 | Accepted Status Codes | 200-299 | O `/health` responde 200 quando a aplicação está no ar |
 
-**Quanto tempo até o alerta:** no pior caso, a aplicação cai logo depois de uma verificação. A próxima acontece em até 20 s e falha (o monitor fica *Pending*). A nova tentativa vem 10 s depois, falha de novo, o monitor vai para *Down* e a mensagem é enviada ao Discord. Somando o timeout de até 10 s de cada tentativa, o alerta sai entre **30 e 40 s** depois da queda. No teste real foram 26 s (veja o Cenário 1). Repare que a primeira falha foi por *timeout*, não imediata: logo após o `stop`, o Kuma ainda tinha o endereço IP do container em cache e a conexão ficou esperando até os 10 s. A recuperação aparece na primeira verificação bem-sucedida, em até 20 s.
+**Quanto tempo até o alerta:** no pior caso, a aplicação cai logo depois de uma verificação. A próxima acontece em até 20 s e falha (o monitor fica *Pending*). A nova tentativa vem 10 s depois, falha de novo, o monitor vai para *Down* e a mensagem é enviada ao Discord. Somando o timeout de até 10 s de cada tentativa, o alerta sai entre **30 e 40 s** depois da queda. Nos testes reais foram 26 s e 30 s (veja o Cenário 1 e "Recebimento no Discord"). Repare que a primeira falha foi por *timeout*, não imediata: logo após o `stop`, o Kuma ainda tinha o endereço IP do container em cache e a conexão ficou esperando até os 10 s. A recuperação aparece na primeira verificação bem-sucedida, em até 20 s.
 
 ![Monitor do QuickPizza no Uptime Kuma](docs/evidencias/frente-c/kuma-monitor.jpg)
 
 ![Configuração do monitor](docs/evidencias/frente-c/kuma-monitor-config.jpg)
+
 ## Cenários de teste
 
 ### 1. Indisponibilidade
@@ -260,7 +262,25 @@ Histórico de eventos do monitor, com as mudanças de estado Up → Down → Up:
 
 ![Histórico do Kuma](docs/evidencias/frente-c/kuma-historico.jpg)
 
-**Recebimento no Discord:** o webhook usado é o do professor e aponta para um servidor ao qual a equipe não tem acesso. A confirmação de que as duas mensagens chegaram depende dele. Do lado da equipe, o Kuma não registrou erro de envio nos logs; ele só registra quando a chamada ao Discord falha.
+#### Recebimento no Discord
+
+O webhook oficial é o do professor e aponta para um servidor ao qual a equipe não tem acesso. Para comprovar que as mensagens chegam, a equipe criou um canal próprio (`#alertas-quickpizza`) e cadastrou o webhook dele no Kuma como uma **segunda notificação** do mesmo monitor. A do professor continua ligada, então as duas recebem o mesmo alerta.
+
+Os cenários 1 e 2 foram repetidos com as duas notificações ligadas:
+
+| Horário | Evento |
+|---|---|
+| 23:10:41 | `docker compose stop quickpizza` |
+| 23:10:51 | 1ª verificação falha por *timeout*. Monitor em *Pending* |
+| 23:11:01 | Nova tentativa falha por *timeout*. Monitor em **Down**; a mensagem de queda chega aos dois canais por volta de 23:11:11, cerca de **30 s** depois do stop |
+| 23:11:23 | `docker compose start quickpizza` |
+| 23:11:41 | Verificação responde `200 - OK`. Monitor em **Up** e mensagem de recuperação, **18 s** depois do start |
+
+O Kuma não registrou erro de envio nos logs nessa execução nem na anterior. Ele só registra quando a chamada ao Discord falha.
+
+Mensagens recebidas no canal da equipe. Em cima está o teste da notificação (23:08), depois a queda e a recuperação. A "Downtime Duration" de 40 s é contada entre o horário da verificação que marcou *Down* (23:11:01) e o da que marcou *Up* (23:11:41):
+
+![Alertas de queda e recuperação no Discord](docs/evidencias/frente-c/cenarios-discord.jpg)
 
 ### 3. Teste de carga (JMeter)
 ## Evidências
