@@ -283,6 +283,75 @@ Mensagens recebidas no canal da equipe. Em cima está o teste da notificação (
 ![Alertas de queda e recuperação no Discord](docs/evidencias/frente-c/cenarios-discord.jpg)
 
 ### 3. Teste de carga (JMeter)
+
+O plano está em [`jmeter/quickpizza-carga.jmx`](jmeter/quickpizza-carga.jmx). Ele simula **150 usuários virtuais**, e cada um faz **10 pedidos de pizza** (`POST /api/pizza`), num total de **1.500 requisições**.
+
+| Elemento do plano | Configuração | Por quê |
+|---|---|---|
+| Thread Group | 150 threads, 10 repetições, ramp-up de 1 s | Valores do enunciado. Com ramp-up de 1 s os 150 usuários ficam ativos ao mesmo tempo (veja a comparação abaixo) |
+| CSV Data Set | `jmeter/usuarios.csv`, com os 100 tokens dos usuários de teste que a aplicação já cria (`testdata_load_test_users.yaml`) | Cada requisição é feita por um usuário autenticado, como num uso real |
+| HTTP Header Manager | `Content-Type: application/json` e `Authorization: token ${token}` | A API de pizza exige o token do usuário |
+| HTTP Request | `POST http://localhost:3333/api/pizza`, corpo `{}` | É a rota que faz o trabalho de verdade: monta uma pizza aleatória consultando ingredientes, massas e recomendações |
+| Response Assertion | código de resposta `200` | Qualquer outra resposta conta como erro no relatório |
+
+Endereço, quantidade de usuários, repetições e ramp-up podem ser trocados na linha de comando com `-Jhost`, `-Jport`, `-Jthreads`, `-Jloops` e `-Jrampup`.
+
+```bash
+jmeter -n -t jmeter/quickpizza-carga.jmx -l jmeter/results/carga.jtl -e -o jmeter/report
+```
+
+`-n` roda sem interface gráfica, que é o modo recomendado para carga. `-l` grava cada requisição num arquivo de resultados e `-e -o` gera o relatório HTML em `jmeter/report/`. As duas pastas estão no `.gitignore`. Antes de repetir o teste, apague `jmeter/report/`, porque o JMeter não sobrescreve um relatório existente. Para abrir o plano na interface gráfica, use `jmeter -t jmeter/quickpizza-carga.jmx`.
+
+O que observar: no Grafana, os painéis de CPU, tráfego de rede, requisições por segundo e tempo de resposta sobem durante o teste. No relatório do JMeter, a coluna de erros e os percentis de tempo de resposta.
+
+#### Resultado
+
+Execução em 30/11/2026, às 23:20, no Mac M4 (Docker Desktop com 10 CPUs), com a aplicação limitada a 1 CPU e 2 GB:
+
+| Métrica (JMeter) | Valor |
+|---|---|
+| Requisições | 1.500 |
+| Erros | **0 (0,00%)** |
+| Duração | cerca de 6 s |
+| Vazão | 262 requisições/s |
+| Tempo de resposta médio | 430 ms |
+| Mediana | 420 ms |
+| p90 / p95 / p99 | 696 ms / 781 ms / 918 ms |
+| Máximo | 1.210 ms |
+
+![Relatório do JMeter](docs/evidencias/frente-c/cenario3-jmeter-relatorio.jpg)
+
+**Por que o ramp-up de 1 s.** A primeira execução usou ramp-up de 10 s, ou seja, um usuário novo a cada 67 ms. Como cada usuário terminava os 10 pedidos em menos de 1 s, nunca houve mais de **12 usuários ativos ao mesmo tempo**. Os 1.500 pedidos passaram, mas com pouca pressão: média de 55 ms e p95 de 99 ms. Com ramp-up de 1 s, os **150 usuários ficam ativos juntos**, que é o que o cenário pede. Os dois picos aparecem nos gráficos abaixo: o primeiro, às 23:19, é o de 10 s, e o segundo, às 23:20, é o de 1 s.
+
+| | Ramp-up 10 s | Ramp-up 1 s |
+|---|---|---|
+| Usuários ativos ao mesmo tempo (pico) | 12 | 150 |
+| Tempo médio | 55 ms | 430 ms |
+| p95 | 99 ms | 781 ms |
+| Máximo | 122 ms | 1.210 ms |
+| Vazão | 142 req/s | 262 req/s |
+| Erros | 0 | 0 |
+
+#### Gráficos do Grafana durante a carga
+
+![Infraestrutura durante a carga](docs/evidencias/frente-c/cenario3-grafana-infra.jpg)
+
+![Métricas da aplicação durante a carga](docs/evidencias/frente-c/cenario3-grafana-app.jpg)
+
+#### Análise
+
+- **Tempo de resposta:** com 150 usuários simultâneos o tempo médio ficou cerca de **8 vezes maior** (de 55 ms para 430 ms), e o p95 passou de 99 ms para 781 ms. A aplicação continuou respondendo, mas cada pedido esperou na fila.
+- **CPU, o gargalo:** o container tem limite de 1 CPU. Durante os 6 s de carga, o cAdvisor registrou cerca de 55 períodos de 100 ms em que o Docker segurou a aplicação por ter atingido esse limite (`container_cpu_cfs_throttled_periods_total`). Isso dá uns 5,5 s, praticamente o teste inteiro. Ou seja, a aplicação usou toda a CPU que tinha, e por isso o tempo de resposta subiu. O painel "Uso de CPU" mostra um pico de uns 23%, e não 100%, porque o Prometheus coleta a cada 5 s e o gráfico calcula a média numa janela maior que o próprio teste. Um pico de 6 s fica achatado.
+- **Memória:** subiu de 22 MiB para um pico de 77 MiB e se estabilizou em 58 MiB. Fica abaixo de 4% do limite de 2 GB, então memória não foi problema.
+- **Requisições dentro da aplicação:** o painel "Requisições por segundo" mostra uns 550 req/s, mais que os 262 req/s do JMeter. Isso acontece porque cada pedido de pizza gera cerca de 10 chamadas HTTP internas: autenticação do token, 4 tipos de ingrediente, massas, nomes, adjetivos, ferramentas e recomendações (esta responde `201`, a segunda cor do gráfico). Os 1.500 pedidos viraram cerca de 15.000 requisições dentro da aplicação. O p95 medido pela própria aplicação chegou a uns 450 ms.
+- **Erros HTTP:** nenhum. As 1.500 respostas vieram com `200`, e o painel de erros 5xx ficou em 0%.
+- **Indisponibilidade:** nenhuma. O Uptime Kuma fez 10 verificações durante o intervalo do teste, todas *Up*, com tempo máximo de 9 ms. O painel de estado do container ficou verde o tempo todo.
+- **Limitação do teste:** o JMeter rodou na mesma máquina que o Docker e disputou CPU com ele. Num ambiente real, o gerador de carga ficaria em outra máquina. Como o Mac tem 10 CPUs e a aplicação está limitada a 1, o efeito é pequeno, mas existe.
+
+**Conclusão:** com 150 usuários simultâneos, o QuickPizza ficou no ar e não retornou erros, mas o tempo de resposta cresceu cerca de 8 vezes porque a aplicação bateu no limite de 1 CPU. Para atender essa carga com tempos menores, o primeiro ajuste seria aumentar o limite de CPU do container ou subir mais de uma réplica da aplicação.
+
+Para a apresentação, um teste mais longo deixa os gráficos do Grafana mais visíveis ao vivo, por exemplo com 100 repetições: `jmeter -n -t jmeter/quickpizza-carga.jmx -Jloops=100 -l jmeter/results/demo.jtl`.
+
 ## Evidências
 
 ### Aplicação em container
