@@ -211,14 +211,57 @@ O Kuma não lê variáveis de ambiente para monitores e notificações. Tudo é 
 | Request Timeout | 10 s | Se o `/health` demorar mais de 10 s, conta como falha |
 | Accepted Status Codes | 200-299 | O `/health` responde 200 quando a aplicação está no ar |
 
-**Quanto tempo até o alerta:** no pior caso, a aplicação cai logo depois de uma verificação. A próxima acontece em até 20 s e falha (o monitor fica *Pending*). A nova tentativa vem 10 s depois, falha de novo, o monitor vai para *Down* e a mensagem é enviada ao Discord. Total: cerca de **30 s**. Com o container parado, a requisição falha na hora (o nome `quickpizza` deixa de existir na rede), então o timeout de 10 s quase não entra na conta. A recuperação aparece na primeira verificação bem-sucedida, em até 20 s.
+**Quanto tempo até o alerta:** no pior caso, a aplicação cai logo depois de uma verificação. A próxima acontece em até 20 s e falha (o monitor fica *Pending*). A nova tentativa vem 10 s depois, falha de novo, o monitor vai para *Down* e a mensagem é enviada ao Discord. Somando o timeout de até 10 s de cada tentativa, o alerta sai entre **30 e 40 s** depois da queda. No teste real foram 26 s (veja o Cenário 1). Repare que a primeira falha foi por *timeout*, não imediata: logo após o `stop`, o Kuma ainda tinha o endereço IP do container em cache e a conexão ficou esperando até os 10 s. A recuperação aparece na primeira verificação bem-sucedida, em até 20 s.
 
 ![Monitor do QuickPizza no Uptime Kuma](docs/evidencias/frente-c/kuma-monitor.jpg)
 
 ![Configuração do monitor](docs/evidencias/frente-c/kuma-monitor-config.jpg)
 ## Cenários de teste
+
 ### 1. Indisponibilidade
+
+```bash
+docker compose stop quickpizza
+```
+
+O que observar: no Kuma, o monitor passa por *Pending* (laranja) e depois *Down* (vermelho), e o Discord recebe a mensagem de queda. O container continua parado, porque `restart: unless-stopped` respeita uma parada manual.
+
+Execução em 30/11/2026 (horário de Brasília), tirada do histórico de *heartbeats* do Kuma:
+
+| Horário | Evento |
+|---|---|
+| 21:39:01 | `docker compose stop quickpizza` |
+| 21:39:17 | 1ª verificação falha: `timeout of 10000ms exceeded`. Monitor em *Pending* |
+| 21:39:27 | Nova tentativa falha: `connect EHOSTUNREACH`. Monitor em **Down** e alerta enviado ao Discord |
+| 21:40:02 | `docker compose ps -a` ainda mostra `Exited`: o container não foi religado sozinho |
+
+Tempo até o alerta: **26 s**, dentro do previsto.
+
+![Monitor em Down](docs/evidencias/frente-c/cenario1-kuma-down.jpg)
+
 ### 2. Recuperação
+
+```bash
+docker compose start quickpizza
+```
+
+O que observar: na primeira verificação bem-sucedida, o monitor volta para *Up* e o Discord recebe a mensagem de recuperação.
+
+| Horário | Evento |
+|---|---|
+| 21:43:43 | `docker compose start quickpizza` |
+| 21:43:47 | Verificação responde `200 - OK`. Monitor em **Up** e aviso de recuperação enviado ao Discord |
+
+Tempo até a recuperação: **4 s**. A verificação seguinte caiu logo depois do start; no pior caso seriam 20 s.
+
+![Monitor de volta em Up](docs/evidencias/frente-c/cenario2-kuma-up.jpg)
+
+Histórico de eventos do monitor, com as mudanças de estado Up → Down → Up:
+
+![Histórico do Kuma](docs/evidencias/frente-c/kuma-historico.jpg)
+
+**Recebimento no Discord:** o webhook usado é o do professor e aponta para um servidor ao qual a equipe não tem acesso. A confirmação de que as duas mensagens chegaram depende dele. Do lado da equipe, o Kuma não registrou erro de envio nos logs; ele só registra quando a chamada ao Discord falha.
+
 ### 3. Teste de carga (JMeter)
 ## Evidências
 
